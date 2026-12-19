@@ -15,6 +15,22 @@ const isStatic = process.env.BUILD_TARGET === "static";
 
 const extensions = [".tsx", ".ts", ".jsx", ".js", ".mjs", ".json"];
 
+/**
+ * The website's own domains (ALLOWED_ORIGINS, e.g. "https://superlinkit.com,
+ * https://www.superlinkit.com"). The admin panel is used there through
+ * admin-proxy.php, so its Server Actions arrive with that Origin.
+ */
+const siteHosts = (process.env.ALLOWED_ORIGINS ?? "")
+  .split(",")
+  .map((o) => {
+    try {
+      return new URL(o.trim()).host;
+    } catch {
+      return "";
+    }
+  })
+  .filter(Boolean);
+
 const nextConfig: NextConfig = isStatic
   ? {
       output: "export",
@@ -38,6 +54,9 @@ const nextConfig: NextConfig = isStatic
       pageExtensions: ["server.tsx", "server.ts", "tsx", "ts", "jsx", "js"],
       cacheComponents: true,
       partialPrefetching: true,
+      experimental: {
+        serverActions: { allowedOrigins: siteHosts },
+      },
       images: {
         remotePatterns: [{ protocol: "https", hostname: "images.unsplash.com", pathname: "/**" }],
         qualities: [75, 85],

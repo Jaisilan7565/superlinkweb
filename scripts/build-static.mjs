@@ -8,6 +8,10 @@
  * Needs NEXT_PUBLIC_API_URL, the Render address the forms post to, e.g.
  *   NEXT_PUBLIC_API_URL=https://superlinkweb.onrender.com
  * (in .env.local, or set in the shell).
+ *
+ * With ADMIN_PATH and ADMIN_PROXY_KEY also set (the same values as on Render),
+ * it adds admin-proxy.php and .htaccess rules so the admin panel opens on this
+ * domain at /<ADMIN_PATH>, passed through to Render. Needs PHP with cURL.
  */
 import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
@@ -15,15 +19,18 @@ import path from "node:path";
 
 const root = process.cwd();
 
-// Load NEXT_PUBLIC_API_URL from the env files if it is not set in the shell.
-if (!process.env.NEXT_PUBLIC_API_URL) {
+// Settings come from the shell, or else the env files.
+function setting(name) {
+  if (process.env[name]) return process.env[name].trim();
   for (const file of [".env.production.local", ".env.local", ".env.production", ".env"]) {
     const full = path.join(root, file);
     if (!existsSync(full)) continue;
-    const m = readFileSync(full, "utf8").match(/^NEXT_PUBLIC_API_URL\s*=\s*"?([^"\r\n]+)"?/m);
-    if (m) { process.env.NEXT_PUBLIC_API_URL = m[1].trim(); break; }
+    const m = readFileSync(full, "utf8").match(new RegExp(`^${name}\\s*=\\s*"?([^"\\r\\n]*)"?`, "m"));
+    if (m && m[1].trim()) return m[1].trim();
   }
+  return "";
 }
+process.env.NEXT_PUBLIC_API_URL = setting("NEXT_PUBLIC_API_URL");
 const api = (process.env.NEXT_PUBLIC_API_URL ?? "").replace(/\/$/, "");
 if (!/^https?:\/\//.test(api)) {
   console.error("Set NEXT_PUBLIC_API_URL to the Render address (e.g. https://superlinkweb.onrender.com) before building.");
@@ -90,6 +97,39 @@ function* walk(dir) {
 flatten(out);
 console.log(`Wrote ${flattened} flat prefetch files.`);
 
+// Admin panel on this domain, through admin-proxy.php (same rules as Render).
+const adminPath = setting("ADMIN_PATH").replace(/^\/+|\/+$/g, "");
+const proxyKey = setting("ADMIN_PROXY_KEY");
+let adminRules = "";
+if (adminPath && proxyKey) {
+  if (!/^[A-Za-z0-9_-]{6,64}$/.test(adminPath) || adminPath === "admin") {
+    console.error("ADMIN_PATH must be 6-64 letters, digits, - or _ (and not 'admin').");
+    process.exit(1);
+  }
+  if (!/^[A-Za-z0-9_-]{24,128}$/.test(proxyKey)) {
+    console.error("ADMIN_PROXY_KEY must be 24-128 letters, digits, - or _.");
+    process.exit(1);
+  }
+  const php = readFileSync(path.join(root, "scripts", "admin-proxy.php.tmpl"), "utf8")
+    .replace("__UPSTREAM__", api)
+    .replace("__ADMIN_PATH__", `/${adminPath}`)
+    .replace("__PROXY_KEY__", proxyKey);
+  writeFileSync(path.join(out, "admin-proxy.php"), php);
+  adminRules = `
+# Admin panel: /${adminPath} runs on the Render server, passed through admin-proxy.php
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteRule ^${adminPath}(/.*)?$ admin-proxy.php [L,QSA]
+  # The panel's own scripts and images, when they are not part of this site
+  RewriteCond %{REQUEST_FILENAME} !-f
+  RewriteRule ^_next/ admin-proxy.php [L,QSA]
+</IfModule>
+`;
+  console.log(`Admin panel will open at /${adminPath} on this domain (admin-proxy.php).`);
+} else {
+  console.log("No ADMIN_PATH / ADMIN_PROXY_KEY: the admin panel is not added to this site.");
+}
+
 // Apache settings for the FTP host.
 writeFileSync(
   path.join(root, "out", ".htaccess"),
@@ -101,7 +141,7 @@ ErrorDocument 404 /404.html
 # RewriteEngine On
 # RewriteCond %{HTTPS} off
 # RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
-
+${adminRules}
 # Pages always fresh; everything else (hashed _next files, images) cached
 <IfModule mod_expires.c>
   ExpiresActive On

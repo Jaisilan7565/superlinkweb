@@ -47,3 +47,7 @@ services:
       # Secret admin address: the panel is at /<ADMIN_PATH>, and /admin is a 404
       - key: ADMIN_PATH
         sync: false
+      # Shared secret with admin-proxy.php on the FTP site: the panel then only
+      # opens through the website's own domain, not on onrender.com
+      - key: ADMIN_PROXY_KEY
+        sync: false

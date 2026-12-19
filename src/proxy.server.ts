@@ -4,6 +4,14 @@ import { SESSION_COOKIE, sessionSecret, verifySessionToken } from "@/lib/auth/se
 
 const under = (pathname: string, base: string) => pathname === base || pathname.startsWith(`${base}/`);
 
+/** Compares without stopping at the first different character. */
+function sameSecret(given: string | null, expected: string) {
+  if (!given || given.length !== expected.length) return false;
+  let diff = 0;
+  for (let i = 0; i < expected.length; i++) diff |= given.charCodeAt(i) ^ expected.charCodeAt(i);
+  return diff === 0;
+}
+
 /**
  * Admin panel gate.
  * - With ADMIN_PATH set: /<ADMIN_PATH>/... is rewritten to the admin pages,
@@ -20,6 +28,14 @@ export async function proxy(request: NextRequest) {
     return NextResponse.rewrite(new URL("/_admin-not-found", request.url));
   }
   if (!under(pathname, base)) return NextResponse.next();
+
+  // With ADMIN_PROXY_KEY set, the panel only answers requests that came through
+  // admin-proxy.php on the website's own domain; on the onrender.com address it
+  // looks like it does not exist.
+  const proxyKey = process.env.ADMIN_PROXY_KEY;
+  if (proxyKey && !sameSecret(request.headers.get("x-admin-proxy-key"), proxyKey)) {
+    return NextResponse.rewrite(new URL("/_admin-not-found", request.url));
+  }
 
   const rest = pathname.slice(base.length); // "", "/login", "/enquiries", ...
   if (rest !== "/login") {
