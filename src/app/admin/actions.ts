@@ -9,6 +9,7 @@ import { verifyPassword } from "@/lib/auth/password";
 import { createSessionToken, SESSION_COOKIE, SESSION_HOURS, sessionSecret } from "@/lib/auth/session";
 import { getStore, type EnquiryStatus } from "@/lib/store";
 import { CONTENT_TAG } from "@/lib/content";
+import { purgeSiteCache } from "@/lib/site-cache";
 import { isSectionKey, sections } from "@/lib/content-schema";
 
 /* ---------- Login ---------- */
@@ -95,6 +96,7 @@ export async function saveContent(section: string, value: unknown): Promise<Save
     return { ok: false, error: error instanceof Error ? error.message : "Could not save. Please try again." };
   }
   updateTag(CONTENT_TAG);
+  await purgeSiteCache("content saved"); // the FTP host's saved pages
   return { ok: true, value: clean };
 }
 
@@ -108,5 +110,6 @@ export async function resetContent(section: string): Promise<SaveResult> {
     return { ok: false, error: error instanceof Error ? error.message : "Could not reset. Please try again." };
   }
   updateTag(CONTENT_TAG);
+  await purgeSiteCache("content saved"); // the FTP host's saved pages
   return { ok: true, value: sections[section](null) };
 }

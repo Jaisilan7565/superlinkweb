@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { adminBase, adminHidden, INTERNAL_ADMIN } from "@/lib/auth/admin-path";
 import { SESSION_COOKIE, sessionSecret, verifySessionToken } from "@/lib/auth/session";
+import { siteOrigin } from "@/lib/site-cache";
 
 const under = (pathname: string, base: string) => pathname === base || pathname.startsWith(`${base}/`);
 
@@ -10,16 +11,6 @@ function sameSecret(given: string | null, expected: string) {
   let diff = 0;
   for (let i = 0; i < expected.length; i++) diff |= given.charCodeAt(i) ^ expected.charCodeAt(i);
   return diff === 0;
-}
-
-/** The website's own address: the first entry of ALLOWED_ORIGINS. */
-function siteOrigin(): string | null {
-  const first = (process.env.ALLOWED_ORIGINS ?? "").split(",")[0]?.trim();
-  try {
-    return first ? new URL(first).origin : null;
-  } catch {
-    return null;
-  }
 }
 
 /**

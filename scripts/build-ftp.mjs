@@ -4,7 +4,9 @@
  *
  * Makes the files for the FTP host in ftp-upload/: the website itself runs on
  * Render, and the FTP host passes every request through to it, so the site is
- * fully live (admin edits show at once). Only three files:
+ * fully live (admin edits show at once), and render-proxy.php keeps copies of
+ * public pages in _cache/ (cleared by Render on every admin save and deploy).
+ * Only three files:
  *   .htaccess         sends every request that is not a file here to render-proxy.php
  *   render-proxy.php  forwards it to Render (see scripts/render-proxy.php.tmpl)
  *   .user.ini         lets PHP pass form bodies through untouched
@@ -63,6 +65,9 @@ DirectoryIndex disabled
   # Force https (remove the # signs if the host does not already do it)
   # RewriteCond %{HTTPS} off
   # RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+
+  # render-proxy.php's page cache is not for visitors
+  RewriteRule ^_cache(/|$) - [F,L]
 
   # Files that exist here (saved build files, .well-known, ...) are served
   # directly; everything else goes to Render.

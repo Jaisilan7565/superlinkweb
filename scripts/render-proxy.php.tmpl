@@ -4,12 +4,15 @@
  *
  * The FTP host only serves files, so the website runs on Render. .htaccess
  * sends every request that is not a file on this host here; this script
- * forwards it to Render and returns the answer. The site is fully live: edits
- * saved in the admin panel show at once.
+ * forwards it to Render and returns the answer.
  *
- * Next.js build files (/_next/static/...) never change once built, so the
- * first time one passes through it is also saved here, under the same path:
- * from then on Apache serves it straight from this host.
+ * Speed: public pages, page data and images are kept in _cache/ the first time
+ * they pass through, and served from there afterwards, so most visits never
+ * wait for Render. Render clears the page copies (POST ?purge=1 with the key)
+ * whenever content is saved in the admin panel and after every deploy, so
+ * edits still show at once. Next.js build files (/_next/static/...) never
+ * change, so they are saved under their own path and Apache serves them
+ * directly. Admin pages, form posts and anything private are never kept.
  *
  * Requests carry PROXY_KEY: Render only opens the admin panel for them, and
  * sends anyone who opens the onrender.com address straight to this domain.
@@ -19,11 +22,56 @@
 $UPSTREAM  = '__UPSTREAM__';   // Render address, no trailing slash
 $PROXY_KEY = '__PROXY_KEY__';
 
+$CACHE_DIR = __DIR__ . '/_cache';
+$PAGE_TTL  = 86400;            // refresh a kept page after a day, even without a purge
+$IMAGE_TTL = 30 * 86400;
+
 @set_time_limit(90);
 
-$uri  = isset($_SERVER['REQUEST_URI']) ? $_SERVER['REQUEST_URI'] : '/';
-$path = parse_url($uri, PHP_URL_PATH);
+$uri    = isset($_SERVER['REQUEST_URI']) ? $_SERVER['REQUEST_URI'] : '/';
+$path   = parse_url($uri, PHP_URL_PATH);
 if (!is_string($path) || $path === '') $path = '/';
+$method = isset($_SERVER['REQUEST_METHOD']) ? $_SERVER['REQUEST_METHOD'] : 'GET';
+$https  = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+  || (isset($_SERVER['HTTP_X_FORWARDED_PROTO']) && $_SERVER['HTTP_X_FORWARDED_PROTO'] === 'https');
+$origin = ($https ? 'https://' : 'http://') . $_SERVER['HTTP_HOST'];
+
+function sl_header($name) {
+  $k = 'HTTP_' . strtoupper(str_replace('-', '_', $name));
+  return isset($_SERVER[$k]) ? (string) $_SERVER[$k] : '';
+}
+
+function sl_rmdir($dir) {
+  if (!is_dir($dir)) return;
+  foreach (scandir($dir) as $f) {
+    if ($f === '.' || $f === '..') continue;
+    $p = $dir . '/' . $f;
+    if (is_dir($p)) sl_rmdir($p); else @unlink($p);
+  }
+  @rmdir($dir);
+}
+
+function sl_page_version($cacheDir) {
+  $v = @file_get_contents($cacheDir . '/version');
+  return ($v !== false && preg_match('/^[a-z0-9]+$/', trim($v))) ? trim($v) : 'v0';
+}
+
+// ---- Purge (called by Render) -------------------------------------------------
+if ($path === '/render-proxy.php') {
+  if ($method === 'POST' && isset($_GET['purge']) && hash_equals($PROXY_KEY, sl_header('x-admin-proxy-key'))) {
+    $old = sl_page_version($CACHE_DIR);
+    if (!is_dir($CACHE_DIR)) @mkdir($CACHE_DIR, 0755, true);
+    $new = base_convert((string) time(), 10, 36) . bin2hex(random_bytes(3));
+    @file_put_contents($CACHE_DIR . '/version', $new);
+    sl_rmdir($CACHE_DIR . '/pages/' . $old);
+    header('Content-Type: text/plain; charset=utf-8');
+    header('Cache-Control: no-store');
+    echo 'purged';
+  } else {
+    http_response_code(404);
+  }
+  exit;
+}
 
 if (!function_exists('curl_init')) {
   http_response_code(500);
@@ -32,11 +80,45 @@ if (!function_exists('curl_init')) {
   exit;
 }
 
-$method = isset($_SERVER['REQUEST_METHOD']) ? $_SERVER['REQUEST_METHOD'] : 'GET';
-$https  = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
-  || (isset($_SERVER['HTTP_X_FORWARDED_PROTO']) && $_SERVER['HTTP_X_FORWARDED_PROTO'] === 'https');
-$origin = ($https ? 'https://' : 'http://') . $_SERVER['HTTP_HOST'];
+// ---- Cache lookup -------------------------------------------------------------
+$isImage   = (strpos($path, '/_next/image') === 0);
+$cacheable = ($method === 'GET' || $method === 'HEAD')
+  && strpos($path, '/_next/static/') !== 0
+  && strpos(sl_header('cookie'), 'sl_admin=') === false
+  && sl_header('next-action') === '';
+$cacheFile = null;
+$refreshInBackground = false;
+if ($cacheable) {
+  // Next.js varies its answers on these request headers (and images on Accept).
+  $variant = implode("\n", array($uri, sl_header('rsc'), sl_header('next-router-prefetch'),
+    sl_header('next-router-segment-prefetch'), sl_header('next-router-state-tree'), sl_header('next-url'),
+    $isImage ? sl_header('accept') : ''));
+  $hash = sha1($variant);
+  $cacheFile = $isImage
+    ? $CACHE_DIR . '/img/' . substr($hash, 0, 2) . '/' . $hash
+    : $CACHE_DIR . '/pages/' . sl_page_version($CACHE_DIR) . '/' . substr($hash, 0, 2) . '/' . $hash;
 
+  $raw = @file_get_contents($cacheFile);
+  if ($raw !== false && ($nl = strpos($raw, "\n")) !== false) {
+    $meta = json_decode(substr($raw, 0, $nl), true);
+    if (is_array($meta) && isset($meta['status'], $meta['headers'], $meta['time'])) {
+      $age = time() - (int) $meta['time'];
+      $fresh = $age < ($isImage ? $IMAGE_TTL : $PAGE_TTL);
+      if ($fresh || function_exists('fastcgi_finish_request')) {
+        http_response_code((int) $meta['status']);
+        foreach ($meta['headers'] as $h) header($h[0] . ': ' . $h[1], false);
+        header('x-site-cache: ' . ($fresh ? 'HIT' : 'STALE'));
+        if ($method !== 'HEAD') echo substr($raw, $nl + 1);
+        if ($fresh) exit;
+        // Old copy sent; fetch a new one after the visitor has the page.
+        fastcgi_finish_request();
+        $refreshInBackground = true;
+      }
+    }
+  }
+}
+
+// ---- Forward to Render --------------------------------------------------------
 // Request headers from the browser, minus the ones curl or the hop sets itself.
 $skip = array('host', 'content-length', 'connection', 'accept-encoding', 'x-forwarded-for',
   'x-forwarded-host', 'x-forwarded-proto', 'x-real-ip', 'x-admin-proxy-key', 'te', 'upgrade',
@@ -88,7 +170,7 @@ $out[] = 'expect:'; // no "100 continue" round trip for POST bodies
 $resHeaders = array();
 $ch = curl_init($UPSTREAM . $uri);
 curl_setopt_array($ch, array(
-  CURLOPT_CUSTOMREQUEST  => $method,
+  CURLOPT_CUSTOMREQUEST  => $method === 'HEAD' ? 'GET' : $method, // fetch the body so it can be kept
   CURLOPT_HTTPHEADER     => $out,
   CURLOPT_RETURNTRANSFER => true,
   CURLOPT_FOLLOWLOCATION => false,
@@ -111,6 +193,7 @@ if ($body === false) {
   $err = curl_error($ch);
   curl_close($ch);
   error_log('[render-proxy] ' . $err);
+  if ($refreshInBackground) exit; // the visitor already has the old copy
   http_response_code(503);
   header('Retry-After: 30');
   header('Cache-Control: no-store');
@@ -137,10 +220,11 @@ if ($method === 'GET' && $status === 200 && strpos($path, '/_next/static/') === 
   }
 }
 
-http_response_code($status);
 $drop = array('transfer-encoding', 'content-encoding', 'content-length', 'connection', 'keep-alive',
   'alt-svc', 'server', 'date', 'cf-ray', 'cf-cache-status', 'rndr-id', 'x-render-origin-server',
   'strict-transport-security', 'report-to', 'nel', 'x-powered-by');
+$send = array();
+$private = false;
 foreach ($resHeaders as $h) {
   list($name, $value) = $h;
   if (in_array($name, $drop, true)) continue;
@@ -148,6 +232,24 @@ foreach ($resHeaders as $h) {
     // Redirects point at Render: send the visitor back to this domain instead.
     if (strpos($value, $UPSTREAM) === 0) $value = $origin . substr($value, strlen($UPSTREAM));
   }
-  header($name . ': ' . $value, false);
+  if ($name === 'set-cookie') $private = true;
+  if ($name === 'cache-control' && preg_match('/private|no-store|no-cache/i', $value)) $private = true;
+  $send[] = array($name, $value);
 }
+
+// Keep public answers for the next visitor.
+if ($cacheFile !== null && $status === 200 && !$private) {
+  $dir = dirname($cacheFile);
+  if (is_dir($dir) || @mkdir($dir, 0755, true)) {
+    $tmp = $cacheFile . '.' . getmypid() . '.tmp';
+    $meta = json_encode(array('status' => $status, 'headers' => $send, 'time' => time()));
+    if (@file_put_contents($tmp, $meta . "\n" . $body) !== false) @rename($tmp, $cacheFile);
+  }
+}
+
+if ($refreshInBackground) exit;
+
+http_response_code($status);
+foreach ($send as $h) header($h[0] . ': ' . $h[1], false);
+if ($cacheFile !== null) header('x-site-cache: MISS');
 if ($method !== 'HEAD') echo $body;
