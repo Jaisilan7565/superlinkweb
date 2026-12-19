@@ -10,7 +10,7 @@
  * (in .env.local, or set in the shell).
  */
 import { spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 const root = process.cwd();
@@ -31,11 +31,33 @@ if (!/^https?:\/\//.test(api)) {
 }
 
 rmSync(path.join(root, "out"), { recursive: true, force: true });
+
+// Next.js keeps a static export's build files in .next too, which would
+// overwrite a server build there (npm run build / npm start). Park it.
+const dotNext = path.join(root, ".next");
+const parked = path.join(root, ".next-server-build");
+let didPark = false;
+if (existsSync(dotNext)) {
+  try {
+    rmSync(parked, { recursive: true, force: true });
+    renameSync(dotNext, parked);
+    didPark = true;
+  } catch {
+    console.warn("Could not move .next aside (is `next dev` running?). Run `npm run build` again before `npm start`.");
+  }
+}
+function unpark() {
+  if (!didPark) return;
+  rmSync(dotNext, { recursive: true, force: true });
+  renameSync(parked, dotNext);
+}
+
 const next = path.join(root, "node_modules", "next", "dist", "bin", "next");
 const result = spawnSync(process.execPath, [next, "build"], {
   stdio: "inherit",
   env: { ...process.env, NEXT_PUBLIC_API_URL: api, BUILD_TARGET: "static", NEXT_TELEMETRY_DISABLED: "1" },
 });
+unpark();
 if (result.status !== 0) process.exit(result.status ?? 1);
 
 // The client asks for prefetch segments as flat names

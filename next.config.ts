@@ -19,8 +19,8 @@ const nextConfig: NextConfig = isStatic
   ? {
       output: "export",
       pageExtensions: ["tsx", "ts", "jsx", "js"],
-      // Its own folder (the export itself), so it never mixes route types with the
-      // Render build in .next.
+      // The export folder. Next.js still puts its build files in .next, so
+      // scripts/build-static.mjs moves a server build there aside meanwhile.
       distDir: "out",
       // The admin pages' typed routes don't exist in this build; `npm run build`
       // (Render) type-checks the whole project.
