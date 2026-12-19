@@ -9,7 +9,8 @@
     "start": "next start",
     "lint": "eslint",
     "admin:setup": "node scripts/admin-setup.mjs",
-    "db:check": "node scripts/db-check.mjs"
+    "db:check": "node scripts/db-check.mjs",
+    "build:ftp": "node scripts/build-ftp.mjs"
   },
   "dependencies": {
     "lenis": "^1.3.30",

@@ -12,8 +12,22 @@ function sameSecret(given: string | null, expected: string) {
   return diff === 0;
 }
 
+/** The website's own address: the first entry of ALLOWED_ORIGINS. */
+function siteOrigin(): string | null {
+  const first = (process.env.ALLOWED_ORIGINS ?? "").split(",")[0]?.trim();
+  try {
+    return first ? new URL(first).origin : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
- * Admin panel gate.
+ * Gate for pages.
+ * - With ADMIN_PROXY_KEY set, the site is meant to be seen through
+ *   render-proxy.php on the website's own domain, which sends the key. Pages
+ *   opened on the onrender.com address redirect there; the admin panel there
+ *   looks like it does not exist.
  * - With ADMIN_PATH set: /<ADMIN_PATH>/... is rewritten to the admin pages,
  *   and /admin/... answers 404 as if it did not exist.
  * - Anything in the panel except the login page needs a valid session.
@@ -22,20 +36,21 @@ function sameSecret(given: string | null, expected: string) {
 export async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
   const base = adminBase();
+  const proxyKey = process.env.ADMIN_PROXY_KEY;
+  const viaSite = !proxyKey || sameSecret(request.headers.get("x-admin-proxy-key"), proxyKey);
+  const isAdmin = under(pathname, base) || under(pathname, INTERNAL_ADMIN);
+
+  if (!viaSite && !isAdmin && (request.method === "GET" || request.method === "HEAD")) {
+    const site = siteOrigin();
+    if (site) return NextResponse.redirect(new URL(`${pathname}${search}`, site), 308);
+  }
 
   if (adminHidden() && under(pathname, INTERNAL_ADMIN)) {
     // No such page: render the normal 404.
     return NextResponse.rewrite(new URL("/_admin-not-found", request.url));
   }
   if (!under(pathname, base)) return NextResponse.next();
-
-  // With ADMIN_PROXY_KEY set, the panel only answers requests that came through
-  // admin-proxy.php on the website's own domain; on the onrender.com address it
-  // looks like it does not exist.
-  const proxyKey = process.env.ADMIN_PROXY_KEY;
-  if (proxyKey && !sameSecret(request.headers.get("x-admin-proxy-key"), proxyKey)) {
-    return NextResponse.rewrite(new URL("/_admin-not-found", request.url));
-  }
+  if (!viaSite) return NextResponse.rewrite(new URL("/_admin-not-found", request.url));
 
   const rest = pathname.slice(base.length); // "", "/login", "/enquiries", ...
   if (rest !== "/login") {
