@@ -15,6 +15,7 @@ let pg: Store | undefined;
 export function getStore(): Store {
   const url = process.env.DATABASE_URL;
   if (url) return (pg ??= createPostgresStore(url));
-  if (process.env.VERCEL) throw new Error("No database configured: set DATABASE_URL.");
+  // Vercel and Render have no lasting disk: a JSON file there would be wiped.
+  if (process.env.VERCEL || process.env.RENDER) throw new Error("No database configured: set DATABASE_URL.");
   return fileStore;
 }

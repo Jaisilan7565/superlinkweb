@@ -2,7 +2,7 @@
 
 import { ArrowLeft, ArrowRight, ArrowUpRight, Check, Clock, Globe, Loader2, Video } from "lucide-react";
 import { useEffect, useId, useRef, useState, useSyncExternalStore, useTransition } from "react";
-import { submitEnquiry } from "@/app/(site)/contact/actions";
+import { submitEnquiry } from "@/lib/submit-enquiry";
 import { booking, monthNames, weekdayLong, weekdayShort } from "@/content/booking";
 import { Logo } from "@/components/Header";
 import { cn } from "@/lib/utils";

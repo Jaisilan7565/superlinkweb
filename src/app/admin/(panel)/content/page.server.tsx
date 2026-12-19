@@ -24,7 +24,7 @@ const tabs: { key: SectionKey; label: string; text: string }[] = [
   { key: "faqs", label: "FAQs", text: "Questions and answers on the contact page." },
 ];
 
-export default async function ContentPage({ searchParams }: PageProps<"/admin/content">) {
+export default async function ContentPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   await requireAdmin();
   const sp = await searchParams;
   const tab = tabs.find((t) => t.key === sp.tab) ?? tabs[0];

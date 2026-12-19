@@ -1,66 +1,11 @@
 "use server";
 
 import { headers } from "next/headers";
-import { getContent } from "@/lib/content";
-import { sendEnquiryMail } from "@/lib/mail";
-import { getStore } from "@/lib/store";
+import { clientIp, processEnquiry, type EnquiryResult } from "@/lib/enquiry";
 
-export type EnquiryResult = { ok: true } | { ok: false; error: string };
+export type { EnquiryResult };
 
-const recent = new Map<string, number[]>();
-const LIMIT = 5; // per IP per 10 minutes
-const WINDOW = 10 * 60_000;
-
-const clip = (v: FormDataEntryValue | null, max: number) => String(v ?? "").trim().slice(0, max);
-
-/**
- * Public action: saves a website enquiry for the admin panel and emails it to
- * the SuperLink inbox. It succeeds if either one works, so a lead is never lost.
- */
+/** Public action: used when the site itself is served by Next.js (Render). */
 export async function submitEnquiry(form: FormData): Promise<EnquiryResult> {
-  // Honeypot: a hidden field real visitors never see. Its name means nothing to
-  // browser autofill or password managers, so only bots fill it in.
-  if (clip(form.get("sl_trap"), 200)) {
-    console.warn("[enquiry] ignored: the hidden spam-trap field was filled in.");
-    return { ok: true };
-  }
-
-  const name = clip(form.get("name"), 120);
-  const phone = clip(form.get("phone"), 20);
-  const topic = clip(form.get("topic"), 80);
-  const email = clip(form.get("email"), 160);
-  if (name.length < 2) return { ok: false, error: "Please enter your name." };
-  if (!/^[0-9+\s-]{8,20}$/.test(phone)) return { ok: false, error: "Please enter a valid phone number." };
-  if (!topic) return { ok: false, error: "Please choose what you are interested in." };
-  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { ok: false, error: "Please enter a valid email, or leave it empty." };
-
-  const ip = (await headers()).get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
-  const now = Date.now();
-  const hits = (recent.get(ip) ?? []).filter((t) => now - t < WINDOW);
-  if (hits.length >= LIMIT) return { ok: false, error: "Too many enquiries from this connection. Please call or WhatsApp us." };
-  recent.set(ip, [...hits, now]);
-
-  const enquiry = {
-    name,
-    phone,
-    topic,
-    email,
-    company: clip(form.get("company"), 160),
-    message: clip(form.get("message"), 2000),
-  };
-
-  // Both run together and both are awaited: a serverless function can be
-  // frozen as soon as the action returns.
-  const [saved, mailed] = await Promise.allSettled([
-    getStore().addEnquiry(enquiry),
-    getContent().then(({ company }) => sendEnquiryMail(enquiry, company.email)),
-  ]);
-
-  if (saved.status === "rejected") console.error("[enquiry] could not save:", saved.reason);
-  if (mailed.status === "rejected") console.error("[enquiry] could not email:", mailed.reason);
-  else if (mailed.value === "skipped") console.warn("[enquiry] email not sent: set SMTP_USER and SMTP_PASS (or RESEND_API_KEY).");
-
-  const emailed = mailed.status === "fulfilled" && mailed.value === "sent";
-  if (saved.status === "fulfilled" || emailed) return { ok: true };
-  return { ok: false, error: "We could not send your enquiry just now." };
+  return processEnquiry(form, clientIp(await headers()));
 }

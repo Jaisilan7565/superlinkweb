@@ -1,20 +1,52 @@
 import type { NextConfig } from "next";
 
-const nextConfig: NextConfig = {
-  cacheComponents: true,
-  partialPrefetching: true,
-  images: {
-    remotePatterns: [{ protocol: "https", hostname: "images.unsplash.com", pathname: "/**" }],
-    qualities: [75, 85],
-  },
-  turbopack: {
-    rules: {
-      "*.css": {
-        loaders: ["@tailwindcss/turbopack"],
-        as: "*.css",
+/**
+ * Two builds from one codebase:
+ * - `npm run build`        full app for Render (admin panel, /api/*, Server Actions)
+ * - `npm run build:static` public pages only, as plain files in out/ for the FTP host
+ *   (see scripts/build-static.mjs).
+ *
+ * Route files that need a server (admin pages, /api routes, proxy) are named
+ * page.server.tsx / route.server.ts / proxy.server.ts: only the Render build
+ * lists "server.tsx" in pageExtensions, so the static build leaves them out.
+ * Modules named *.static.ts(x) replace their normal twin in the static build.
+ */
+const isStatic = process.env.BUILD_TARGET === "static";
+
+const extensions = [".tsx", ".ts", ".jsx", ".js", ".mjs", ".json"];
+
+const nextConfig: NextConfig = isStatic
+  ? {
+      output: "export",
+      pageExtensions: ["tsx", "ts", "jsx", "js"],
+      // Its own folder (the export itself), so it never mixes route types with the
+      // Render build in .next.
+      distDir: "out",
+      // The admin pages' typed routes don't exist in this build; `npm run build`
+      // (Render) type-checks the whole project.
+      typescript: { ignoreBuildErrors: true },
+      trailingSlash: true, // /about/index.html, which Apache serves without rewrites
+      images: { unoptimized: true },
+      turbopack: {
+        resolveExtensions: [".static.tsx", ".static.ts", ...extensions],
+        rules: {
+          "*.css": { loaders: ["@tailwindcss/turbopack"], as: "*.css" },
+        },
       },
-    },
-  },
-};
+    }
+  : {
+      pageExtensions: ["server.tsx", "server.ts", "tsx", "ts", "jsx", "js"],
+      cacheComponents: true,
+      partialPrefetching: true,
+      images: {
+        remotePatterns: [{ protocol: "https", hostname: "images.unsplash.com", pathname: "/**" }],
+        qualities: [75, 85],
+      },
+      turbopack: {
+        rules: {
+          "*.css": { loaders: ["@tailwindcss/turbopack"], as: "*.css" },
+        },
+      },
+    };
 
 export default nextConfig;

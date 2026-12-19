@@ -13,7 +13,7 @@ const tabs = [
   { key: "closed", label: "Closed" },
 ] as const;
 
-export default async function EnquiriesPage({ searchParams }: PageProps<"/admin/enquiries">) {
+export default async function EnquiriesPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   await requireAdmin();
   const sp = await searchParams;
   const status = typeof sp.status === "string" && tabs.some((t) => t.key === sp.status) ? sp.status : "all";
