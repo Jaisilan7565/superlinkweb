@@ -3,6 +3,7 @@ import Link from "next/link";
 import { ArrowRight, FileText, Inbox } from "lucide-react";
 import EnquiryCard from "@/components/admin/EnquiryCard";
 import { requireAdmin } from "@/lib/auth/admin";
+import { adminHref } from "@/lib/auth/admin-path";
 import { getStore, type Enquiry } from "@/lib/store";
 
 export const metadata: Metadata = { title: "Dashboard" };
@@ -41,12 +42,12 @@ export default async function DashboardPage() {
       </div>
 
       <div className="mt-8 grid gap-4 sm:grid-cols-2">
-        <Link href="/admin/enquiries" className="group flex items-center gap-4 rounded-2xl border border-line bg-white p-6 shadow-[0_10px_26px_-14px_rgba(11,21,51,.18)] hover:border-navy/40">
+        <Link href={adminHref("/enquiries")} className="group flex items-center gap-4 rounded-2xl border border-line bg-white p-6 shadow-[0_10px_26px_-14px_rgba(11,21,51,.18)] hover:border-navy/40">
           <span className="grid size-12 place-items-center rounded-xl bg-navy text-white"><Inbox className="size-5" /></span>
           <span className="flex-1"><span className="block font-bold text-ink">Enquiries</span><span className="text-[14px]">Call back, update status, keep track</span></span>
           <ArrowRight className="size-5 text-navy transition-transform group-hover:translate-x-1" />
         </Link>
-        <Link href="/admin/content" className="group flex items-center gap-4 rounded-2xl border border-line bg-white p-6 shadow-[0_10px_26px_-14px_rgba(11,21,51,.18)] hover:border-navy/40">
+        <Link href={adminHref("/content")} className="group flex items-center gap-4 rounded-2xl border border-line bg-white p-6 shadow-[0_10px_26px_-14px_rgba(11,21,51,.18)] hover:border-navy/40">
           <span className="grid size-12 place-items-center rounded-xl bg-navy text-white"><FileText className="size-5" /></span>
           <span className="flex-1"><span className="block font-bold text-ink">Website content</span><span className="text-[14px]">Edit contact details, products, FAQs and more</span></span>
           <ArrowRight className="size-5 text-navy transition-transform group-hover:translate-x-1" />

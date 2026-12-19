@@ -4,6 +4,7 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath, updateTag } from "next/cache";
 import { adminConfigured, requireAdmin } from "@/lib/auth/admin";
+import { adminHref } from "@/lib/auth/admin-path";
 import { verifyPassword } from "@/lib/auth/password";
 import { createSessionToken, SESSION_COOKIE, SESSION_HOURS, sessionSecret } from "@/lib/auth/session";
 import { getStore, type EnquiryStatus } from "@/lib/store";
@@ -43,15 +44,15 @@ export async function login(_prev: LoginState, form: FormData): Promise<LoginSta
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
     sameSite: "lax",
-    path: "/admin",
+    path: adminHref(),
     maxAge: SESSION_HOURS * 3600,
   });
-  redirect("/admin");
+  redirect(adminHref());
 }
 
 export async function logout() {
-  (await cookies()).delete({ name: SESSION_COOKIE, path: "/admin" });
-  redirect("/admin/login");
+  (await cookies()).delete({ name: SESSION_COOKIE, path: adminHref() });
+  redirect(adminHref("/login"));
 }
 
 /* ---------- Enquiries ---------- */

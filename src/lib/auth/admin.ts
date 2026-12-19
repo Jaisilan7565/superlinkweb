@@ -3,6 +3,7 @@ import { io } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { SESSION_COOKIE, sessionSecret, verifySessionToken } from "./session";
+import { adminHref } from "./admin-path";
 
 /** All three settings must exist, otherwise the admin panel stays locked. */
 export function adminConfigured(): boolean {
@@ -21,5 +22,5 @@ export async function isAdmin(): Promise<boolean> {
 
 /** Call at the top of every admin page and every admin server action. */
 export async function requireAdmin(): Promise<void> {
-  if (!(await isAdmin())) redirect("/admin/login");
+  if (!(await isAdmin())) redirect(adminHref("/login"));
 }

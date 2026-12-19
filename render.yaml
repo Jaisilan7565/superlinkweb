@@ -44,3 +44,6 @@ services:
         sync: false
       - key: SMTP_PASS
         sync: false
+      # Secret admin address: the panel is at /<ADMIN_PATH>, and /admin is a 404
+      - key: ADMIN_PATH
+        sync: false
