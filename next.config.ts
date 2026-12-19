@@ -58,6 +58,9 @@ const nextConfig: NextConfig = isStatic
         serverActions: { allowedOrigins: siteHosts },
       },
       images: {
+        // Unsplash resizes its own photos; see src/lib/image-loader.ts.
+        loader: "custom",
+        loaderFile: "./src/lib/image-loader.ts",
         remotePatterns: [{ protocol: "https", hostname: "images.unsplash.com", pathname: "/**" }],
         qualities: [75, 85],
       },
