@@ -1,0 +1,54 @@
+# Render Blueprint: the Next.js server (admin panel, enquiry API, emails).
+# The public pages are also served as a static copy from the FTP host
+# (npm run build:static), which posts its forms to /api/enquiry here.
+services:
+  - type: web
+    name: superlinkweb
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NEXT_TELEMETRY_DISABLED
+        value: "1"
+      # Postgres (e.g. Neon). Required: Render's disk is wiped on every deploy.
+      - key: DATABASE_URL
+        sync: false
+      # Websites allowed to post enquiries, comma-separated
+      - key: ALLOWED_ORIGINS
+        value: https://superlinkit.com,https://www.superlinkit.com
+      # Admin panel (create with: npm run admin:setup)
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD_HASH
+        sync: false
+      - key: ADMIN_SESSION_SECRET
+        sync: false
+      # Enquiry emails
+      - key: ENQUIRY_TO_EMAIL
+        value: info@superlinkit.com
+      - key: ENQUIRY_FROM_EMAIL
+        sync: false
+      - key: SMTP_HOST
+        value: mail.superlinkit.com
+      - key: SMTP_PORT
+        value: "465"
+      - key: SMTP_SECURE
+        value: "true"
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
+      # Secret admin address: the panel is at /<ADMIN_PATH>, and /admin is a 404
+      - key: ADMIN_PATH
+        sync: false
+      # Shared secret with render-proxy.php on the FTP host (npm run build:ftp):
+      # the site and admin panel are then only served through the website's own
+      # domain; the onrender.com address redirects there
+      - key: ADMIN_PROXY_KEY
+        sync: false

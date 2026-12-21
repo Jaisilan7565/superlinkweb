@@ -46,3 +46,10 @@ next-env.d.ts
 
 # admin panel local data store (enquiries, edited content)
 /data
+
+# static FTP build
+/out
+
+
+/.next-server-build
+/ftp-upload

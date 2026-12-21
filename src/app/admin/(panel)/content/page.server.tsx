@@ -10,6 +10,7 @@ import {
 } from "@/components/admin/ContentEditor";
 import { products, services } from "@/content/site";
 import { requireAdmin } from "@/lib/auth/admin";
+import { adminHref } from "@/lib/auth/admin-path";
 import { cleanCompany, cleanFaqs, cleanProducts, cleanServices, cleanStats, cleanTestimonials, type SectionKey } from "@/lib/content-schema";
 import { getStore } from "@/lib/store";
 
@@ -24,7 +25,7 @@ const tabs: { key: SectionKey; label: string; text: string }[] = [
   { key: "faqs", label: "FAQs", text: "Questions and answers on the contact page." },
 ];
 
-export default async function ContentPage({ searchParams }: PageProps<"/admin/content">) {
+export default async function ContentPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   await requireAdmin();
   const sp = await searchParams;
   const tab = tabs.find((t) => t.key === sp.tab) ?? tabs[0];
@@ -47,7 +48,7 @@ export default async function ContentPage({ searchParams }: PageProps<"/admin/co
         {tabs.map((t) => (
           <Link
             key={t.key}
-            href={`/admin/content?tab=${t.key}`}
+            href={adminHref(`/content?tab=${t.key}`)}
             className={`rounded-full border px-4 py-2 text-[14px] font-semibold transition-colors ${tab.key === t.key ? "border-navy bg-navy text-white" : "border-line bg-white text-ink hover:border-navy"}`}
           >
             {t.label}

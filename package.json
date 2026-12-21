@@ -5,17 +5,20 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
+    "build:static": "node scripts/build-static.mjs",
     "start": "next start",
     "lint": "eslint",
-    "admin:setup": "node scripts/admin-setup.mjs"
+    "admin:setup": "node scripts/admin-setup.mjs",
+    "db:check": "node scripts/db-check.mjs",
+    "build:ftp": "node scripts/build-ftp.mjs"
   },
   "dependencies": {
-    "@neondatabase/serverless": "^1.2.2",
     "lenis": "^1.3.30",
     "lucide-react": "^1.87.0",
     "motion": "^14.14.0",
     "next": "16.5.0",
     "nodemailer": "^10.6.6",
+    "postgres": "^4.3.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "server-only": "^0.0.1"
@@ -30,5 +33,8 @@
     "eslint-config-next": "16.5.0",
     "tailwindcss": "4.3.3",
     "typescript": "^5"
+  },
+  "engines": {
+    "node": ">=20.9"
   }
 }

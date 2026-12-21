@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import EnquiryCard from "@/components/admin/EnquiryCard";
 import { requireAdmin } from "@/lib/auth/admin";
+import { adminHref } from "@/lib/auth/admin-path";
 import { getStore, type Enquiry } from "@/lib/store";
 
 export const metadata: Metadata = { title: "Enquiries" };
@@ -13,7 +14,7 @@ const tabs = [
   { key: "closed", label: "Closed" },
 ] as const;
 
-export default async function EnquiriesPage({ searchParams }: PageProps<"/admin/enquiries">) {
+export default async function EnquiriesPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   await requireAdmin();
   const sp = await searchParams;
   const status = typeof sp.status === "string" && tabs.some((t) => t.key === sp.status) ? sp.status : "all";
@@ -38,7 +39,7 @@ export default async function EnquiriesPage({ searchParams }: PageProps<"/admin/
           return (
             <Link
               key={t.key}
-              href={t.key === "all" ? "/admin/enquiries" : `/admin/enquiries?status=${t.key}`}
+              href={adminHref(t.key === "all" ? "/enquiries" : `/enquiries?status=${t.key}`)}
               className={`rounded-full border px-4 py-2 text-[14px] font-semibold transition-colors ${status === t.key ? "border-navy bg-navy text-white" : "border-line bg-white text-ink hover:border-navy"}`}
             >
               {t.label} <span className="opacity-70">({n})</span>

@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { CircleCheck, Send } from "lucide-react";
-import { submitEnquiry } from "@/app/(site)/contact/actions";
+import { submitEnquiry } from "@/lib/submit-enquiry";
 import { WhatsAppIcon } from "@/components/Icon";
 import { buttonBase, buttonStyles } from "@/components/ui";
 

@@ -4,10 +4,12 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath, updateTag } from "next/cache";
 import { adminConfigured, requireAdmin } from "@/lib/auth/admin";
+import { adminHref } from "@/lib/auth/admin-path";
 import { verifyPassword } from "@/lib/auth/password";
 import { createSessionToken, SESSION_COOKIE, SESSION_HOURS, sessionSecret } from "@/lib/auth/session";
 import { getStore, type EnquiryStatus } from "@/lib/store";
 import { CONTENT_TAG } from "@/lib/content";
+import { purgeSiteCache } from "@/lib/site-cache";
 import { isSectionKey, sections } from "@/lib/content-schema";
 
 /* ---------- Login ---------- */
@@ -43,15 +45,15 @@ export async function login(_prev: LoginState, form: FormData): Promise<LoginSta
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
     sameSite: "lax",
-    path: "/admin",
+    path: adminHref(),
     maxAge: SESSION_HOURS * 3600,
   });
-  redirect("/admin");
+  redirect(adminHref());
 }
 
 export async function logout() {
-  (await cookies()).delete({ name: SESSION_COOKIE, path: "/admin" });
-  redirect("/admin/login");
+  (await cookies()).delete({ name: SESSION_COOKIE, path: adminHref() });
+  redirect(adminHref("/login"));
 }
 
 /* ---------- Enquiries ---------- */
@@ -94,6 +96,7 @@ export async function saveContent(section: string, value: unknown): Promise<Save
     return { ok: false, error: error instanceof Error ? error.message : "Could not save. Please try again." };
   }
   updateTag(CONTENT_TAG);
+  await purgeSiteCache("content saved"); // the FTP host's saved pages
   return { ok: true, value: clean };
 }
 
@@ -107,5 +110,6 @@ export async function resetContent(section: string): Promise<SaveResult> {
     return { ok: false, error: error instanceof Error ? error.message : "Could not reset. Please try again." };
   }
   updateTag(CONTENT_TAG);
+  await purgeSiteCache("content saved"); // the FTP host's saved pages
   return { ok: true, value: sections[section](null) };
 }
